@@ -107,6 +107,23 @@ def test_eviction_keeps_parents_until_children_leave():
     assert pool.used_blocks == 0
 
 
+def test_usage_excludes_the_evictable_prefix_cache():
+    # A finished request's prefix stays cached and still occupies memory, but a
+    # new request can reclaim it, so load reports must not count it (SGLang's
+    # num_used_tokens and token_usage leave out the evictable cache too).
+    pool = BlockPool(8, 4)
+    hashes = block_hashes(list(range(16)), 4)
+    blocks = pool.allocate(4)
+    pool.insert_prefix(hashes, blocks)
+    assert (pool.used_blocks, pool.active_blocks, pool.usage) == (4, 4, 0.5)
+    pool.free(blocks)
+    assert (pool.used_blocks, pool.evictable_blocks) == (4, 4)
+    assert (pool.active_blocks, pool.usage) == (0, 0.0)
+    shared = pool.acquire_prefix(hashes[:2])
+    assert (pool.used_blocks, pool.active_blocks, pool.usage) == (4, 2, 0.25)
+    pool.free(shared)
+
+
 def test_eviction_preserves_shared_parent_of_other_branches():
     pool = BlockPool(4, 2)
     left = block_hashes([1, 2, 3, 4], 2)
@@ -164,6 +181,7 @@ def test_eviction_order_and_evictable_count_follow_the_lru_rule():
             assert removed == ([external_id(expected)] if expected is not None else [])
         assert pool.evictable_blocks == _naive_evictable(pool)
         assert pool.used_blocks == pool.num_blocks - len(set(pool._free_clean))
+        assert pool.active_blocks == pool.used_blocks - _naive_evictable(pool)
     for blocks in held:
         pool.free(blocks)
     pool.clear_cache()

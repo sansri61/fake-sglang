@@ -135,6 +135,13 @@ class BlockPool:
         return self.num_blocks - len(self._free_clean)
 
     @property
+    def active_blocks(self) -> int:
+        """Blocks a request or lease still holds: used blocks minus the evictable
+        cache, which a new request can reclaim. SGLang reports this as
+        ``num_used_tokens`` (total minus available minus evictable)."""
+        return self.used_blocks - self._evictable_count()
+
+    @property
     def free_blocks(self) -> int:
         return len(self._free_clean)
 
@@ -148,7 +155,8 @@ class BlockPool:
 
     @property
     def usage(self) -> float:
-        return self.used_blocks / self.num_blocks if self.num_blocks else 0.0
+        """Share of the pool that isn't reclaimable, like SGLang's ``token_usage``."""
+        return self.active_blocks / self.num_blocks if self.num_blocks else 0.0
 
     def can_allocate(self, count: int) -> bool:
         return count <= len(self._free_clean) + self._evictable_count()

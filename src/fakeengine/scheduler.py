@@ -759,7 +759,9 @@ class Scheduler:
         return {
             "num_running_reqs": len(self.running),
             "num_waiting_reqs": len(self.waiting),
-            "num_used_tokens": self.pool.used_blocks * self.config.block_size,
+            # Like SGLang: tokens requests hold, without the evictable prefix
+            # cache. Load-based routing reads these through KvMetrics.
+            "num_used_tokens": self.pool.active_blocks * self.config.block_size,
             "token_usage": self.pool.usage,
             "kv_used_blocks": self.pool.used_blocks,
             "kv_total_blocks": self.pool.num_blocks,
